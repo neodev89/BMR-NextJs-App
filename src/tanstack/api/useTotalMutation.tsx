@@ -10,7 +10,7 @@ export function useTotalCustomMutation<T, K>({ mutationKey, ...other }: hookProp
 
     const request = async ({ url, body, method = "POST" }: MutationProps<T>) => {
         const res = await instance.request({
-            url,
+            baseURL: url,
             method,
             data: body,
             validateStatus: () => true,

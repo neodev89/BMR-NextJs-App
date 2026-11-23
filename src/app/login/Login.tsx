@@ -24,7 +24,7 @@ export default function LoginComponent() {
         defaultValues: {
             user_name: "",
             password: "",
-            nome: "",
+            name: "",
         },
         resolver: zodResolver(loginSchema),
     });
@@ -53,7 +53,7 @@ export default function LoginComponent() {
         reset({
             user_name: "",
             password: "",
-            nome: "",
+            name: "",
         });
     }, [reset]);
 
@@ -61,14 +61,14 @@ export default function LoginComponent() {
         reset({
             user_name: "",
             password: "",
-            nome: "",
+            name: "",
         });
         setIsRegister(false);
     }, [reset]);
 
     const name = useWatch({
         control,
-        name: "nome",
+        name: "name",
     });
     console.log("IL WATCH DI RHF STA VISUALIZZANDO: ", name);
 
@@ -86,22 +86,20 @@ export default function LoginComponent() {
             });
             console.log(result.status);
             if (result.status === 200 && result.res.data) {
-                console.log("Ci sono sia i dati che il name", result.res);
-                router.push(`/${data.nome}/dashboard`);
+                console.log("Ci sono sia i dati che il name", result.res.data);
+                router.push(`/${data.name}/dashboard`);
             }
-            if (result.status === 401 || result.status === 404) {
+            if (result.status === 401) {
                 console.log(result.res.message);
                 setApiMxg(result.res.message);
                 console.log(result.res.message);
                 setIsAlert(true);
                 router.push("/login");
             }
-            if (result.status === 400) {
-                setIsAlert(false);
-                setApiMxg(result.res.message);
-                console.log(result.res.message);
-                setIsRegister(true);
-            }
+            setIsAlert(false);
+            setApiMxg(result.res.message);
+            console.log(result.res.message);
+            setIsRegister(true);
 
         } catch (error: unknown) {
             const mxg = error instanceof Error ? error.message : error;
@@ -111,46 +109,41 @@ export default function LoginComponent() {
 
     const handleSubmitRegister: SubmitHandler<loginSchemaType> = async (data) => {
         try {
-            // const apiPy = process.env.NEXT_PUBLIC_URL_API_PY || "http://127.0.0.1:8002";
-            // const resToken = await fetch(`${apiPy}/api/login-session-user`, {
-            //     headers: {
-            //         "Content-Type": "application/json"
-            //     },
-            //     method: 'POST',
-            // });
-            // if (!resToken) return;
-            // const token = await resToken.json();
-            // // console.log("I DATI DI FASTAPI SONO: ", token);
-            // const parsedToken = ResponseApiSessionToken.parse(token);
-            // if (!parsedToken) {
-            //     router.push("/");
-            //     return;
-            // };
-            // console.log("DATI RESTITUITI DA FASTAPI: ", parsedToken);
+            const apiPy = process.env.NEXT_PUBLIC_URL_API_PY || "http://127.0.0.1:8002";
+            const resToken = await fetch(`${apiPy}/api/login-session-user`, {
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                method: 'POST',
+            });
+            if (!resToken) return;
+            const token = await resToken.json();
+            // console.log("I DATI DI FASTAPI SONO: ", token);
+            const parsedToken = ResponseApiSessionToken.parse(token);
+            if (!parsedToken) {
+                router.push("/");
+                return;
+            };
+            console.log("DATI RESTITUITI DA FASTAPI: ", parsedToken);
             const result = await registering.mutateAsync({
-                url: "register",
+                url: "api/register",
                 body: {
                     user: data,
-                    tk: {
-                        raw: "",
-                        hash: "",
-                    }
+                    tk: parsedToken.data
                 },
             });
-            if (!result.res.data) {
-                setApiMxg("Nessun dato è stato ottenuto dall'API!");
+            console.log("I DATI DELLA API SONO: ", result.res.message);
+            if (result.res.status === 200 && data.name !== "") {
+                router.push(`/${data.name}/dashboard`);
+                setIsRegister(false);
             }
-            // console.log("I DATI DELLA API SONO: ", result.res.data);
-            // if (result.res.status === 200 && data.name !== "") {
-            //     router.push(`/${data.name}/dashboard`);
-            //     setIsRegister(false);
-            // }
-            // if (result.status === 401) {
-            //     setIsAlert(true);
-            //     setApiMxg(result.res.message);
-            // }
+            if (result.status === 401) {
+                setIsAlert(true);
+                setApiMxg(result.res.message);
+            }
 
             setApiMxg(result.res.message);
+            console.log("RESPONSE API: ", result.res.message)
         } catch (error: Error | unknown) {
             const mxg = error instanceof Error ? error.message : error;
             console.log("Errore nella chiamata API ", mxg);
@@ -219,7 +212,7 @@ export default function LoginComponent() {
                                                         />
                                                         <CustomInput
                                                             control={control}
-                                                            name="nome"
+                                                            name="name"
                                                             deleteItem={deleteItem}
                                                             label="name"
                                                             type="text"

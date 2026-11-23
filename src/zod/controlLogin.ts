@@ -11,13 +11,13 @@ export const controlPassword = z.string().nonempty().regex(regexPassword).min(4,
 export const loginSchema = z.object({
     user_name: z.string().min(5, { message: "inserire la mail" }),
     password: z.string().min(4, { message: "inserire la password di almeno 4 caratteri" }),
-    nome: z.string().min(2, { message: "minimo 2 caratteri" }),
+    name: z.string().min(2, { message: "minimo 2 caratteri" }),
 });
 
 export const loginSchemaAuth = z.object({
     user_name: z.string().min(5, { message: "inserire la mail" }),
     password: z.string().min(4, { message: "inserire la password di almeno 4 caratteri" }),
-    nome: z.string().min(2, { message: "minimo 2 caratteri" }),
+    name: z.string().min(2, { message: "minimo 2 caratteri" }),
     tk: apiPySchema,
 });
 

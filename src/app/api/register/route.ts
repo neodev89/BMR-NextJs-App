@@ -7,15 +7,22 @@ import { registeredApiSchema, registeredApiType } from "@/src/zod/controlLogin";
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { sessions, SessionsInsert } from "@/src/db/schema/sessions";
-import { cookiesKeys } from "@/src/utils/cookieskeys";
+import { v4 as uuid4 } from "uuid";
 
 export async function POST(req: Request) {
     try {
-        const firmToken = process.env.FIRM_TOKEN!;
         const cookieStore = await cookies();
         const body = await req.json();
         console.log("QUESTO BODY ARRIVA COME? ", body);
         const bodyParsed = registeredApiSchema.parse(body);
+        if (!cookieStore) {
+            return Response.json({
+                success: false,
+                message: "Cookie store non disponibile",
+                data: null,
+                status: 500,
+            }, { status: 500 });
+        }
 
         if (!bodyParsed) return Response.json({
             success: false,
@@ -27,7 +34,7 @@ export async function POST(req: Request) {
         const findUser = await db
             .select()
             .from(registeredApp)
-            // .where(eq(registeredApp.user_name, bodyParsed.user.user_name))
+            .where(eq(registeredApp.user_name, bodyParsed.user.user_name))
             ;
         console.log("CHE UTENTI ABBIAMO TROVATO DALLA TABELLA REGISTER? ", findUser);
         if (!findUser) {
@@ -56,48 +63,40 @@ export async function POST(req: Request) {
             );
         }
 
-        // const token = jwt.sign(
-        //     { email: bodyParsed.user.user_name },
-        //     firmToken,
-        //     {
-        //         expiresIn: 60 * 60 * 24,
-        //     }
-        // );
+        cookieStore.set(
+            "login-cookies",
+            bodyParsed.tk.hash,
+            {
+                maxAge: 60 * 60 * 24,
+                httpOnly: true,
+                path: "/",
+                expires: new Date(Date.now() + 1000 * 60 * 6),
+                sameSite: "lax",
+            }
+        );
 
-        // cookieStore.set(
-        //     cookiesKeys.loginKey,
-        //     bodyParsed.tk.hash,
-        //     {
-        //         maxAge: 60 * 60 * 24,
-        //         httpOnly: true,
-        //         path: "/",
-        //         expires: new Date(Date.now() + 60 * 60 * 24 * 1000),
-        //         sameSite: "lax",
-        //     }
-        // );
+        const completeUser: insertRegisteredAppType = {
+            ...bodyParsed.user,
+            name: bodyParsed.user.name,
+            id: bodyParsed.tk.hash,
+            created_at: new Date(),
+            token: bodyParsed.tk.hash,
+        }
+        const sessionObject: SessionsInsert = {
+            id: uuid4(),
+            email: bodyParsed.user.user_name,
+            token_hash: bodyParsed.tk.hash,
+            user_id: bodyParsed.tk.raw,
+            expires_at: Date.now() + 1000 * 60 * 5,
+        }
 
-        // const completeUser: insertRegisteredAppType = {
-        //     ...bodyParsed.user,
-        //     name: bodyParsed.user.nome,
-        //     id: token,
-        //     created_at: new Date(),
-        //     token: bodyParsed.tk.hash,
-        // }
-        // const sessionObject: SessionsInsert = {
-        //     id: token,
-        //     email: bodyParsed.user.user_name,
-        //     token_hash: bodyParsed.tk.hash,
-        //     user_id: bodyParsed.tk.raw,
-        //     expires_at: 1000 * 60 * 5,
-        // }
+        await db
+            .insert(registeredApp)
+            .values(completeUser);
 
-        // await db
-        //     .insert(registeredApp)
-        //     .values(completeUser);
-
-        // await db
-        //     .insert(sessions)
-        //     .values(sessionObject)
+        await db
+            .insert(sessions)
+            .values(sessionObject)
 
         const response: ApiResponse<registeredApiType> = {
             success: true,
@@ -114,18 +113,15 @@ export async function POST(req: Request) {
         );
 
     } catch (error: Error | unknown) {
-        const mxs = error instanceof Error ? error.message : error;
-        const cause = error instanceof Error ? error.name : error;
+        console.error("ERRORE REALE POST /api/register:", error);
+        const mxs = error instanceof Error ? error.message : String(error);
+        const cause = error instanceof Error ? error.name : "UnknownError";
         const response: ApiResponse<null> = {
             success: false,
-            message: JSON.stringify(`C'è un errore captato ${mxs}, ${cause}`),
+            message: `C'è un errore captato ${mxs}, ${cause}`,
             data: null,
             status: 500
         };
-
-        return Response.json(
-            response,
-            { status: 500 }
-        );
+        return Response.json(response, { status: 500 });
     }
 };
