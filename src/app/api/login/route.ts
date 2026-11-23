@@ -6,9 +6,13 @@ import { loginSchema } from "@/src/zod/controlLogin";
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { responseObjApi } from "@/src/middleware/responseObjApi";
+import { cookiesKeys } from "@/src/utils/cookieskeys";
+import { sessions } from "@/src/db/schema/sessions";
 
 export async function POST(req: Request) {
     try {
+
+        const environment = process.env.NODE_ENV || "development";
         const firmToken = process.env.FIRM_TOKEN!;
         const cookieStore = await cookies();
         const body = await req.json();
@@ -31,16 +35,28 @@ export async function POST(req: Request) {
             .where(eq(registeredApp.user_name, bodyParsed.user_name))
             ;
 
-        console.log("la lista di utenti trovati è: ", findUser);
-
-
         if (!findUser[0]) {
             return responseObjApi<null>({
                 success: false,
                 message: "L'utente non risulta registrato",
                 data: null,
                 status: 400,
-            }) ;
+            });
+        }
+
+        const sessionUser = await db
+            .select()
+            .from(sessions)
+            .where(eq(sessions.email, registeredApp.user_name))
+            .limit(1);
+
+        if (!sessionUser[0]) {
+            return responseObjApi<null>({
+                success: false,
+                message: "L'utente non possiede token oscurati o non è registrato",
+                data: null,
+                status: 400,
+            });
         }
 
         const token = findUser[0].token; // JWT salvato in fase di register
@@ -64,17 +80,18 @@ export async function POST(req: Request) {
             );
         }
 
-        cookieStore.set("login-cookies", token, {
+        cookieStore.set(cookiesKeys.loginKey, sessionUser[0].token_hash, {
             maxAge: 60 * 60 * 24,
             httpOnly: true,
             sameSite: "lax",
             path: "/",
+            secure: environment === 'production' ? true : false,
         });
 
         const response: ApiResponse<{ user: selectRegisteredAppType, tkn: string | jwt.JwtPayload }> = {
             success: true,
             message: "Trovato l'utente e il token",
-            data: { user: findUser[0], tkn: token },
+            data: { user: findUser[0], tkn: sessionUser[0].token_hash },
             status: 200,
         };
         return Response.json(

@@ -2,16 +2,18 @@
 
 import "@/src/app/globals.css";
 import CustomInput from "@/src/ui/components/CustomInput";
+import dynamic from "next/dynamic";
 
 import { Path, SubmitHandler, useForm, useWatch } from "react-hook-form";
-import { loginSchema, loginSchemaType } from "@/src/zod/controlLogin";
+import { loginSchema, loginSchemaType, registeredApiType } from "@/src/zod/controlLogin";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Button, CircularProgress, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { selectRegisteredAppType } from "@/src/db/schema/registered";
 import { useTotalCustomMutation } from "@/src/tanstack/api/useTotalMutation";
-import dynamic from "next/dynamic";
+import { ResponseApiSessionToken } from "@/src/zod/sessionsSchema";
+import { ApiResponse } from "@/src/@types/ApiResponse";
 
 const LazyGlobalWrapper = dynamic(() => import("@/src/ui/globalWrapper/GlobalWrapper"), {
     ssr: false,
@@ -22,7 +24,7 @@ export default function LoginComponent() {
         defaultValues: {
             user_name: "",
             password: "",
-            name: "",
+            nome: "",
         },
         resolver: zodResolver(loginSchema),
     });
@@ -37,8 +39,11 @@ export default function LoginComponent() {
     const [apiMxg, setApiMxg] = useState<string>("");
     const [loadingApi, setLoadingApi] = useState<boolean>(false);
 
-    const login = useTotalCustomMutation<loginSchemaType, { user: selectRegisteredAppType, tkn: string } | null | undefined>({
+    const login = useTotalCustomMutation<loginSchemaType, { user: registeredApiType["user"], tkn: registeredApiType["tk"] } | null | undefined>({
         mutationKey: ["login-key-mutation"],
+    });
+    const registering = useTotalCustomMutation<registeredApiType, { user: registeredApiType["user"], tkn: registeredApiType["tk"] } | null | undefined>({
+        mutationKey: ["registering-session-user"],
     });
     const rigeneraToken = useTotalCustomMutation<string, string>({
         mutationKey: ["rigenera-token-login"],
@@ -48,7 +53,7 @@ export default function LoginComponent() {
         reset({
             user_name: "",
             password: "",
-            name: "",
+            nome: "",
         });
     }, [reset]);
 
@@ -56,15 +61,16 @@ export default function LoginComponent() {
         reset({
             user_name: "",
             password: "",
-            name: "",
+            nome: "",
         });
         setIsRegister(false);
     }, [reset]);
 
     const name = useWatch({
         control,
-        name: "name",
+        name: "nome",
     });
+    console.log("IL WATCH DI RHF STA VISUALIZZANDO: ", name);
 
     const deleteItem = (name: Path<loginSchemaType>) => {
         setValue(name, "");
@@ -72,6 +78,7 @@ export default function LoginComponent() {
 
     const handleSubmitFormApi: SubmitHandler<loginSchemaType> = async (data) => {
         try {
+
             const result = await login.mutateAsync({
                 url: "login",
                 method: "POST",
@@ -80,7 +87,7 @@ export default function LoginComponent() {
             console.log(result.status);
             if (result.status === 200 && result.res.data) {
                 console.log("Ci sono sia i dati che il name", result.res);
-                router.push(`/${result.res.data?.user.name}/dashboard`);
+                router.push(`/${data.nome}/dashboard`);
             }
             if (result.status === 401 || result.status === 404) {
                 console.log(result.res.message);
@@ -104,19 +111,44 @@ export default function LoginComponent() {
 
     const handleSubmitRegister: SubmitHandler<loginSchemaType> = async (data) => {
         try {
-            const result = await login.mutateAsync({
+            // const apiPy = process.env.NEXT_PUBLIC_URL_API_PY || "http://127.0.0.1:8002";
+            // const resToken = await fetch(`${apiPy}/api/login-session-user`, {
+            //     headers: {
+            //         "Content-Type": "application/json"
+            //     },
+            //     method: 'POST',
+            // });
+            // if (!resToken) return;
+            // const token = await resToken.json();
+            // // console.log("I DATI DI FASTAPI SONO: ", token);
+            // const parsedToken = ResponseApiSessionToken.parse(token);
+            // if (!parsedToken) {
+            //     router.push("/");
+            //     return;
+            // };
+            // console.log("DATI RESTITUITI DA FASTAPI: ", parsedToken);
+            const result = await registering.mutateAsync({
                 url: "register",
-                body: data,
+                body: {
+                    user: data,
+                    tk: {
+                        raw: "",
+                        hash: "",
+                    }
+                },
             });
-
-            if (result.res.status === 200 && name !== "") {
-                router.push(`/${name}/dashboard`);
-                setIsRegister(false);
+            if (!result.res.data) {
+                setApiMxg("Nessun dato è stato ottenuto dall'API!");
             }
-            if (result.status === 401) {
-                setIsAlert(true);
-                setApiMxg(result.res.message);
-            }
+            // console.log("I DATI DELLA API SONO: ", result.res.data);
+            // if (result.res.status === 200 && data.name !== "") {
+            //     router.push(`/${data.name}/dashboard`);
+            //     setIsRegister(false);
+            // }
+            // if (result.status === 401) {
+            //     setIsAlert(true);
+            //     setApiMxg(result.res.message);
+            // }
 
             setApiMxg(result.res.message);
         } catch (error: Error | unknown) {
@@ -144,12 +176,6 @@ export default function LoginComponent() {
             return;
         }
     }
-
-    useEffect(() => {
-        console.log(name);
-    }, [name]);
-
-    // vecchio token ponzio: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6InBvbnppb0BwaWxhdG8uaXQiLCJpYXQiOjE3NzkyMDU4MjAsImV4cCI6MTc3OTI5MjIyMH0.cmc634zpgIVwzfj02KvBnKzieVjgu3oQmHGqX4wnl00
 
     return (
         <LazyGlobalWrapper>
@@ -193,7 +219,7 @@ export default function LoginComponent() {
                                                         />
                                                         <CustomInput
                                                             control={control}
-                                                            name="name"
+                                                            name="nome"
                                                             deleteItem={deleteItem}
                                                             label="name"
                                                             type="text"

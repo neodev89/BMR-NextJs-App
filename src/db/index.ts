@@ -3,11 +3,13 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { registeredApp } from "@/src/db/schema/registered"
 import { userBmr } from "./schema/userBmr";
 import { statisticUserApp } from "./schema/statisticUser";
+import { sessions } from "./schema/sessions";
 
 const schema = {
     registeredApp,
     userBmr,
-    statisticUserApp
+    statisticUserApp,
+    sessions,
 }
 
 const pool = new Pool({
