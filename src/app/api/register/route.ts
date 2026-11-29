@@ -78,7 +78,7 @@ export async function POST(req: Request) {
         const completeUser: insertRegisteredAppType = {
             ...bodyParsed.user,
             name: bodyParsed.user.name,
-            id: bodyParsed.tk.hash,
+            id: bodyParsed.tk.raw,
             created_at: new Date(),
             token: bodyParsed.tk.hash,
         }

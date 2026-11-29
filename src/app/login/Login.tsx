@@ -9,11 +9,10 @@ import { loginSchema, loginSchemaType, registeredApiType } from "@/src/zod/contr
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Button, CircularProgress, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
-import { selectRegisteredAppType } from "@/src/db/schema/registered";
+import { useCallback, useState } from "react";
 import { useTotalCustomMutation } from "@/src/tanstack/api/useTotalMutation";
-import { ResponseApiSessionToken } from "@/src/zod/sessionsSchema";
-import { ApiResponse } from "@/src/@types/ApiResponse";
+import { ResponseApiSessionToken, ResponseApiSessionUser } from "@/src/zod/sessionsSchema";
+import instance from "@/src/axios/instance";
 
 const LazyGlobalWrapper = dynamic(() => import("@/src/ui/globalWrapper/GlobalWrapper"), {
     ssr: false,
@@ -78,28 +77,55 @@ export default function LoginComponent() {
 
     const handleSubmitFormApi: SubmitHandler<loginSchemaType> = async (data) => {
         try {
-
-            const result = await login.mutateAsync({
-                url: "login",
-                method: "POST",
-                body: data,
-            });
-            console.log(result.status);
-            if (result.status === 200 && result.res.data) {
-                console.log("Ci sono sia i dati che il name", result.res.data);
-                router.push(`/${data.name}/dashboard`);
+            console.log("LA EMAIL INSERITA È: ", data.user_name);
+            const email_user = decodeURI(data.user_name);
+            // Chiamo l'API di restituzione della sessione utente pregressa
+            const apiPy = process.env.NEXT_PUBLIC_URL_API_PY || "http://127.0.0.1:8002";
+            const resToken = await instance.post(`${apiPy}/api/login-new-token-user`,
+                JSON.stringify({ email: email_user }),
+                {
+                    responseType: "json",
+                    validateStatus: () => true
+                }
+            );
+            if (!resToken.data) {
+                console.log("Errore nella chiamata: ", { err: resToken.status, cause: resToken.statusText });
+                return;
             }
-            if (result.status === 401) {
-                console.log(result.res.message);
-                setApiMxg(result.res.message);
-                console.log(result.res.message);
-                setIsAlert(true);
-                router.push("/login");
-            }
-            setIsAlert(false);
-            setApiMxg(result.res.message);
-            console.log(result.res.message);
-            setIsRegister(true);
+            console.log("LA RESPONSE DELLA API È: ", resToken);
+            // if (!resToken) return;
+            // const token = await resToken.json();
+            // const parsedToken = ResponseApiSessionUser.parse(token);
+            // console.log("I DATI DI FASTAPI SONO: ", parsedToken);
+            // if (!parsedToken.success) {
+            //     setIsRegister(true);
+            //     return;
+            // };
+            // if (!parsedToken.data) {
+            //     setIsRegister(true);
+            //     return;
+            // };
+            // const result = await login.mutateAsync({
+            //     url: "login",
+            //     method: "POST",
+            //     body: data,
+            // });
+            // console.log(result.status);
+            // if (result.status === 200 && result.res.data) {
+            //     console.log("Ci sono sia i dati che il name", result.res.data);
+            //     router.push(`/${data.name}/dashboard`);
+            // }
+            // if (result.status === 401) {
+            //     console.log(result.res.message);
+            //     setApiMxg(result.res.message);
+            //     console.log(result.res.message);
+            //     setIsAlert(true);
+            //     router.push("/login");
+            // }
+            // setIsAlert(false);
+            // setApiMxg(result.res.message);
+            // console.log(result.res.message);
+            // setIsRegister(true);
 
         } catch (error: unknown) {
             const mxg = error instanceof Error ? error.message : error;

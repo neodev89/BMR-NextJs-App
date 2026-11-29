@@ -1,4 +1,5 @@
 import {uuid, z} from "zod";
+import { loginSchema } from "./controlLogin";
 
 export const sessionSchema = z.object({
     id: uuid().nonoptional(),
@@ -20,6 +21,14 @@ export const ResponseApiSessionToken = z.object({
     status: z.number().nonnegative(),
 });
 
+export const ResponseApiSessionUser = z.object({
+    success: z.boolean().nonoptional(),
+    message: z.string().default(""),
+    data: sessionSchema,
+    status: z.number().nonnegative(),
+});
+
 export type sessionsSchemaType = z.infer<typeof sessionSchema>;
 export type apiPyType = z.infer<typeof apiPySchema>;
 export type ResponseApiSessionTokenType = z.infer<typeof ResponseApiSessionToken>;
+export type ResponseApiSessionUserType = z.infer<typeof ResponseApiSessionUser>;

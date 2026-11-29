@@ -1,8 +1,8 @@
-import { pgTable, varchar, numeric, uuid } from "drizzle-orm/pg-core";
+import { pgTable, varchar, numeric } from "drizzle-orm/pg-core";
 import { InferInsertModel, InferSelectModel } from "drizzle-orm";
 
 export const sessions = pgTable('sessions', {
-    id: uuid('id').primaryKey(),
+    id: varchar('id').primaryKey(),
     email: varchar('email').notNull(),
     token_hash: varchar("token_hash").notNull(),
     user_id: varchar("user_id").notNull(),

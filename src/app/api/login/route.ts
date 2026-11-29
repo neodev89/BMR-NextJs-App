@@ -7,7 +7,6 @@ import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { responseObjApi } from "@/src/middleware/responseObjApi";
 import { cookiesKeys } from "@/src/utils/cookieskeys";
-import { sessions } from "@/src/db/schema/sessions";
 
 export async function POST(req: Request) {
     try {
@@ -29,6 +28,7 @@ export async function POST(req: Request) {
                 response,
             }, { status: 404 });
         }
+        console.log("IL BODY PARSATO DICE: ", bodyParsed);
         const findUser = await db
             .select()
             .from(registeredApp)
@@ -39,21 +39,6 @@ export async function POST(req: Request) {
             return responseObjApi<null>({
                 success: false,
                 message: "L'utente non risulta registrato",
-                data: null,
-                status: 400,
-            });
-        }
-
-        const sessionUser = await db
-            .select()
-            .from(sessions)
-            .where(eq(sessions.email, registeredApp.user_name))
-            .limit(1);
-
-        if (!sessionUser[0]) {
-            return responseObjApi<null>({
-                success: false,
-                message: "L'utente non possiede token oscurati o non è registrato",
                 data: null,
                 status: 400,
             });
@@ -80,7 +65,7 @@ export async function POST(req: Request) {
             );
         }
 
-        cookieStore.set(cookiesKeys.loginKey, sessionUser[0].token_hash, {
+        cookieStore.set(cookiesKeys.loginKey, findUser[0].token, {
             maxAge: 60 * 60 * 24,
             httpOnly: true,
             sameSite: "lax",
@@ -91,7 +76,7 @@ export async function POST(req: Request) {
         const response: ApiResponse<{ user: selectRegisteredAppType, tkn: string | jwt.JwtPayload }> = {
             success: true,
             message: "Trovato l'utente e il token",
-            data: { user: findUser[0], tkn: sessionUser[0].token_hash },
+            data: { user: findUser[0], tkn: findUser[0].token },
             status: 200,
         };
         return Response.json(

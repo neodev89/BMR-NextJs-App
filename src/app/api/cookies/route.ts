@@ -8,6 +8,8 @@ import { eq } from "drizzle-orm";
 import { responseObjApi } from "@/src/middleware/responseObjApi";
 import { userBmr } from "@/src/db/schema/userBmr";
 import { statisticUserApp } from "@/src/db/schema/statisticUser";
+import { loginSchema } from "@/src/zod/controlLogin";
+import { ResponseApiSessionUser } from "@/src/zod/sessionsSchema";
 
 export async function GET() {
     try {
@@ -56,93 +58,68 @@ export async function GET() {
 
 export async function PUT(req: Request) {
     try {
-        const firmToken = process.env.FIRM_TOKEN!;
         const cookieStore = await cookies();
-        const userName = await req.json() as string;
-        const userDb = await db
-            .select()
-            .from(registeredApp)
-            .where(eq(registeredApp.user_name, userName));
-
-        const userValDb = await db
-            .select()
-            .from(userBmr)
-            .where(eq(userBmr.user_name, userName));
-
-        const statisticUserValue = await db
-            .select()
-            .from(statisticUserApp)
-            .where(eq(statisticUserApp.email, userName))
-
-        if (userDb.length === 0 && userValDb.length === 0 && statisticUserValue.length === 0) {
-            return responseObjApi<undefined>({
+        const body = await req.json();
+        if (!body) {
+            return responseObjApi<null>({
                 success: false,
-                message: "Nessun token associato nella lista utenti",
-                data: undefined,
-                status: 404,
-            });
+                message: "Nessun corpo della richiesta è stato trovato",
+                data: null,
+                status: 400,
+            })
         }
+        const parsedBody = ResponseApiSessionUser.parse(body);
+        if (!parsedBody || !parsedBody.success) {
+            return responseObjApi<null>({
+                success: false,
+                message: "Il corpo della richiesta non rispetta i parametri di validazione ZOD",
+                data: null,
+                status: 422,
+            })
+        }
+        
+        const newToken = parsedBody.data.token_hash;
 
-        const newToken = jwt.sign(
-            { email: userDb[0].user_name },
-            firmToken,
-            {
-                expiresIn: 60 * 60 * 24 * 10,
-            }
-        );
-        console.log("Il token generato è: ", newToken);
-
-        const newCookies = cookieStore.set(
+        cookieStore.set(
             "login-cookies",
             newToken,
             {
                 maxAge: 60 * 60 * 24,
                 httpOnly: true,
                 path: "/",
-                expires: new Date(Date.now() + 60 * 60 * 24 * 1000),
+                expires: new Date(Date.now() + 1000 * 60 * 60),
                 sameSite: "lax",
             }
         );
-
-        const cookiesValue = newCookies.get("login-cookies")?.value;
-        if (!cookiesValue) {
-            responseObjApi({
-                success: false,
-                message: "Token non aggiunto al cookie",
-                data: null,
-                status: 505,
-            });
-        }
-        console.log("Il token inserito nei cookies è: ", cookiesValue)
 
         await db
             .update(registeredApp)
             .set({
                 ...registeredApp,
-                token: cookiesValue,
+                token: newToken,
             })
-            .where(eq(registeredApp.user_name, userName));
+            .where(eq(registeredApp.user_name, parsedBody.data.email));
 
         await db
             .update(userBmr)
             .set({
                 ...userBmr,
-                token_user: cookiesValue,
+                token_user: newToken,
             })
-            .where(eq(userBmr.user_name, userName));
+            .where(eq(userBmr.user_name, parsedBody.data.email));
 
         await db
             .update(statisticUserApp)
             .set({
                 ...statisticUserApp,
-                token: cookiesValue,
+                token: newToken,
             })
-            .where(eq(statisticUserApp.email, userName));
+            .where(eq(statisticUserApp.email, parsedBody.data.email));
 
         return responseObjApi<string>({
             success: true,
             message: "Token nuovo validato e aggiornato in entrambe le tabelle!",
-            data: cookiesValue!,
+            data: newToken,
             status: 200,
         });
 
