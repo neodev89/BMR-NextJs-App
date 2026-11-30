@@ -1,7 +1,7 @@
 import { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import { pgTable, text, timestamp, varchar } from "drizzle-orm/pg-core";
 
-export const registeredApp = pgTable('registered_bmr_table', {
+export const RegisteredApp = pgTable('registered_bmr_table', {
     id: varchar("id").primaryKey(),
     created_at: timestamp("created_at", { withTimezone: true }).defaultNow(),
     user_name: text("user_name").notNull(),
@@ -10,5 +10,5 @@ export const registeredApp = pgTable('registered_bmr_table', {
     token: varchar("token", { length: 9000 }).notNull(),
 });
 
-export type selectRegisteredAppType = InferSelectModel<typeof registeredApp>;
-export type insertRegisteredAppType = InferInsertModel<typeof registeredApp>;
+export type selectRegisteredAppType = InferSelectModel<typeof RegisteredApp>;
+export type insertRegisteredAppType = InferInsertModel<typeof RegisteredApp>;

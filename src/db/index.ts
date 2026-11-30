@@ -1,15 +1,15 @@
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { registeredApp } from "@/src/db/schema/registered"
+import { RegisteredApp } from "@/src/db/schema/registered"
 import { userBmr } from "./schema/userBmr";
 import { statisticUserApp } from "./schema/statisticUser";
-import { sessions } from "./schema/sessions";
+import { SessionsTable } from "./schema/sessions";
 
 const schema = {
-    registeredApp,
+    RegisteredApp,
     userBmr,
     statisticUserApp,
-    sessions,
+    SessionsTable,
 }
 
 const pool = new Pool({

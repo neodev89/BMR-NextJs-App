@@ -20,21 +20,23 @@ export const Navbar = () => {
     const replacedYourData = pathname.replace(`${splittedPathname[2]}`, "foods");
     const replacedTableStatistic = pathname.replace(`${splittedPathname[2]}`, "table");
     console.log(replacedTableStatistic);
-    
+    const apiURL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api'
+
     const escapeUser = useCustomDeleteMutation({
         mutationKey: ["escape-user"]
     });
 
     const token = useGet<{ email: string }>({
         key: ["disconnect-user"],
-        url: "cookies",
+        url: `${apiURL}/cookies`,
+        enabled: pathname === '/login' ? false : true,
     });
 
     const handleEsc = async () => {
         try {
             if (token.data) {
                 const res = await escapeUser.mutateAsync({
-                    url: "cookies",
+                    url: `${apiURL}/cookies`,
                     body: {},
                 });
                 if (res.status === 200) {

@@ -1,7 +1,7 @@
 import jwt from "jsonwebtoken";
 import { ApiResponse } from "@/src/@types/ApiResponse";
 import { db } from "@/src/db";
-import { registeredApp, selectRegisteredAppType } from "@/src/db/schema/registered";
+import { RegisteredApp, selectRegisteredAppType } from "@/src/db/schema/registered";
 import { loginSchema } from "@/src/zod/controlLogin";
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
@@ -31,8 +31,8 @@ export async function POST(req: Request) {
         console.log("IL BODY PARSATO DICE: ", bodyParsed);
         const findUser = await db
             .select()
-            .from(registeredApp)
-            .where(eq(registeredApp.user_name, bodyParsed.user_name))
+            .from(RegisteredApp)
+            .where(eq(RegisteredApp.user_name, bodyParsed.user_name))
             ;
 
         if (!findUser[0]) {

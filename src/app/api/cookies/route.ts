@@ -1,19 +1,15 @@
-import jwt from "jsonwebtoken";
-
 import { ApiResponse } from "@/src/@types/ApiResponse";
 import { cookies } from "next/headers";
 import { db } from "@/src/db";
-import { registeredApp } from "@/src/db/schema/registered";
+import { RegisteredApp } from "@/src/db/schema/registered";
 import { eq } from "drizzle-orm";
 import { responseObjApi } from "@/src/middleware/responseObjApi";
 import { userBmr } from "@/src/db/schema/userBmr";
 import { statisticUserApp } from "@/src/db/schema/statisticUser";
-import { loginSchema } from "@/src/zod/controlLogin";
 import { ResponseApiSessionUser } from "@/src/zod/sessionsSchema";
 
 export async function GET() {
     try {
-        const firmToken = process.env.FIRM_TOKEN!;
         const cookieStore = await cookies();
         const userCookie = cookieStore.get("login-cookies")?.value;
 
@@ -26,24 +22,14 @@ export async function GET() {
             });
         }
 
-        try {
-            const verified = jwt.verify(userCookie, firmToken) as jwt.JwtPayload;
-            console.log("token validato: ", verified);
-            return responseObjApi<jwt.JwtPayload>({
+            return responseObjApi<string>({
                 success: true,
                 message: "Il cookie è stato verificato",
-                data: verified,
+                data: userCookie,
                 status: 200,
             });
 
-        } catch (err: Error | unknown) {
-            return responseObjApi<Error | unknown>({
-                success: false,
-                message: "Token non valido o scaduto",
-                data: err instanceof Error ? err.message : err,
-                status: 401,
-            });
-        }
+
     } catch (error: Error | unknown) {
         const mxs = error instanceof Error ? error.message : error;
 
@@ -93,12 +79,12 @@ export async function PUT(req: Request) {
         );
 
         await db
-            .update(registeredApp)
+            .update(RegisteredApp)
             .set({
-                ...registeredApp,
+                ...RegisteredApp,
                 token: newToken,
             })
-            .where(eq(registeredApp.user_name, parsedBody.data.email));
+            .where(eq(RegisteredApp.user_name, parsedBody.data.email));
 
         await db
             .update(userBmr)

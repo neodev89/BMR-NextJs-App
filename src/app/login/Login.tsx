@@ -11,8 +11,10 @@ import { Alert, Button, CircularProgress, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useTotalCustomMutation } from "@/src/tanstack/api/useTotalMutation";
-import { ResponseApiSessionToken, ResponseApiSessionUser } from "@/src/zod/sessionsSchema";
-import instance from "@/src/axios/instance";
+import { ResponseApiSessionToken } from "@/src/zod/sessionsSchema";
+import { usePostCM } from "@/src/tanstack/api/usePost";
+import { ResponseApiClient } from "@/src/@types/mutationType";
+import { SessionsSelect } from "@/src/db/schema/sessions";
 
 const LazyGlobalWrapper = dynamic(() => import("@/src/ui/globalWrapper/GlobalWrapper"), {
     ssr: false,
@@ -75,104 +77,76 @@ export default function LoginComponent() {
         setValue(name, "");
     };
 
+    const apiPy = process.env.NEXT_PUBLIC_URL_API_PY || "http://127.0.0.1:8002";
+    const resSessions = usePostCM<loginSchemaType, ResponseApiClient<SessionsSelect>>({
+        mutationKey: ["create-new-session-user"],
+    })
+
     const handleSubmitFormApi: SubmitHandler<loginSchemaType> = async (data) => {
         try {
             console.log("LA EMAIL INSERITA È: ", data.user_name);
-            const email_user = decodeURI(data.user_name);
-            // Chiamo l'API di restituzione della sessione utente pregressa
-            const apiPy = process.env.NEXT_PUBLIC_URL_API_PY || "http://127.0.0.1:8002";
-            const resToken = await instance.post(`${apiPy}/api/login-new-token-user`,
-                JSON.stringify({ email: email_user }),
-                {
-                    responseType: "json",
-                    validateStatus: () => true
-                }
-            );
-            if (!resToken.data) {
-                console.log("Errore nella chiamata: ", { err: resToken.status, cause: resToken.statusText });
-                return;
+            const res = await resSessions.mutateAsync({
+                url: `${apiPy}/api/login-new-token-user`,
+                body: data,
+            })
+            console.log("LA response data dalla mutation è: ", res)
+            const status = res.status;
+            if (status === 404) {
+                setIsRegister(true);
             }
-            console.log("LA RESPONSE DELLA API È: ", resToken);
-            // if (!resToken) return;
-            // const token = await resToken.json();
-            // const parsedToken = ResponseApiSessionUser.parse(token);
-            // console.log("I DATI DI FASTAPI SONO: ", parsedToken);
-            // if (!parsedToken.success) {
-            //     setIsRegister(true);
-            //     return;
-            // };
-            // if (!parsedToken.data) {
-            //     setIsRegister(true);
-            //     return;
-            // };
-            // const result = await login.mutateAsync({
-            //     url: "login",
-            //     method: "POST",
-            //     body: data,
-            // });
-            // console.log(result.status);
-            // if (result.status === 200 && result.res.data) {
-            //     console.log("Ci sono sia i dati che il name", result.res.data);
-            //     router.push(`/${data.name}/dashboard`);
-            // }
-            // if (result.status === 401) {
-            //     console.log(result.res.message);
-            //     setApiMxg(result.res.message);
-            //     console.log(result.res.message);
-            //     setIsAlert(true);
-            //     router.push("/login");
-            // }
-            // setIsAlert(false);
-            // setApiMxg(result.res.message);
-            // console.log(result.res.message);
-            // setIsRegister(true);
-
-        } catch (error: unknown) {
+        } catch (error: Error | unknown) {
             const mxg = error instanceof Error ? error.message : error;
-            console.log("Errore nella chiamata API ", mxg);
+            console.log("Errore nella chiamata API LOGIN ", mxg);
         }
     }
 
     const handleSubmitRegister: SubmitHandler<loginSchemaType> = async (data) => {
         try {
-            const apiPy = process.env.NEXT_PUBLIC_URL_API_PY || "http://127.0.0.1:8002";
-            const resToken = await fetch(`${apiPy}/api/login-session-user`, {
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                method: 'POST',
-            });
-            if (!resToken) return;
-            const token = await resToken.json();
-            // console.log("I DATI DI FASTAPI SONO: ", token);
-            const parsedToken = ResponseApiSessionToken.parse(token);
-            if (!parsedToken) {
+            const resToken = await resSessions.mutateAsync({
+                url: `${apiPy}/api/login-session-user`,
+                body: data,
+            })
+
+            console.log("I DATI DI FASTAPI SONO: ", resToken);
+            if (!resToken) {
                 router.push("/");
                 return;
             };
-            console.log("DATI RESTITUITI DA FASTAPI: ", parsedToken);
+            console.log("DATI RESTITUITI DA FASTAPI: ", resToken);
+            const parsedToken = ResponseApiSessionToken.parse(resToken);
+            if (!parsedToken) {
+                console.log("Errore nel parse");
+            }
+            console.log("Il corpo dell'API del token è corretto a Zod");
+            // Il corpo dell'API del token è corretto a Zod
             const result = await registering.mutateAsync({
                 url: "api/register",
                 body: {
                     user: data,
-                    tk: parsedToken.data
+                    tk: {
+                        raw: parsedToken.data.raw,
+                        hash: parsedToken.data.hash,
+                    }
                 },
             });
-            console.log("I DATI DELLA API SONO: ", result.res.message);
-            if (result.res.status === 200 && data.name !== "") {
+            console.log("I DATI DELLA API SONO: ", { 
+                message: result.message, 
+                status: result.status 
+            });
+            if (result.status === 200) {
                 router.push(`/${data.name}/dashboard`);
                 setIsRegister(false);
             }
             if (result.status === 401) {
                 setIsAlert(true);
-                setApiMxg(result.res.message);
+                setApiMxg(result.message);
             }
 
-            setApiMxg(result.res.message);
-            console.log("RESPONSE API: ", result.res.message)
+            setApiMxg(result.message);
+            console.log("RESPONSE API: ", result.message)
         } catch (error: Error | unknown) {
             const mxg = error instanceof Error ? error.message : error;
-            console.log("Errore nella chiamata API ", mxg);
+            console.log("Errore nella chiamata API REGISTER", mxg);
         }
     }
 

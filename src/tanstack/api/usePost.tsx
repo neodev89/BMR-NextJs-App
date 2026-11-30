@@ -1,15 +1,9 @@
 'use client'
 
 import instance from "@/src/axios/instance";
-import { ApiResponse } from "@/src/@types/ApiResponse";
 import { hookProps, MutationProps } from "@/src/@types/mutationType";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-
-export interface ResponseApiClient<K> {
-    status: number;
-    res: ApiResponse<K>
-}
 
 export function usePostCM<T, K>({ mutationKey, ...other }: hookProps) {
     const queryClient = useQueryClient();
@@ -21,15 +15,10 @@ export function usePostCM<T, K>({ mutationKey, ...other }: hookProps) {
                 validateStatus: () => true,
             }
         );
-        const result: ResponseApiClient<K> = {
-            status: res.status,
-            res: res.data
-        } satisfies ResponseApiClient<K>;
-
-        return result;
+        return res.data ;
     };
 
-    return useMutation<ResponseApiClient<K>, Error, MutationProps<T>>({
+    return useMutation<K, Error, MutationProps<T>>({
         mutationKey,
         mutationFn: request,
 

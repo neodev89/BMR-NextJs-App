@@ -3,7 +3,7 @@
 import instance from "@/src/axios/instance";
 import { hookProps, MutationProps } from "@/src/@types/mutationType";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ResponseApiClient } from "./usePost";
+import { ApiResponse } from "@/src/@types/ApiResponse";
 
 export function useTotalCustomMutation<T, K>({ mutationKey, ...other }: hookProps) {
     const queryClient = useQueryClient();
@@ -16,16 +16,13 @@ export function useTotalCustomMutation<T, K>({ mutationKey, ...other }: hookProp
             validateStatus: () => true,
         });
 
-        const result: ResponseApiClient<K> = {
-            status: res.status,
-            res: res.data,
-        } satisfies ResponseApiClient<K>;
+        const result: ApiResponse<K> = res.data
 
         // console.log("Client response:", result);
         return result;
     };
 
-    return useMutation<ResponseApiClient<K>, Error, MutationProps<T>>({
+    return useMutation<ApiResponse<K>, Error, MutationProps<T>>({
         mutationKey,
         mutationFn: request,
 
