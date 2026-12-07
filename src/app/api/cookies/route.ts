@@ -32,11 +32,15 @@ export async function GET() {
 
 
     } catch (error: Error | unknown) {
-        const mxs = error instanceof Error ? error.message : error;
-
+        const msg =
+            error instanceof Error
+                ? error.message
+                : typeof error === "string"
+                    ? error
+                    : JSON.stringify(error);
         return responseObjApi<null>({
             success: false,
-            message: JSON.stringify(mxs, null, 2),
+            message: msg,
             data: null,
             status: 500
         });
@@ -62,7 +66,7 @@ export async function POST(req: Request) {
             "login-cookies",
             token,
             {
-                maxAge: 60 * 30,
+                maxAge: 60 * 1,
                 httpOnly: true,
                 path: "/",
                 sameSite: "lax",

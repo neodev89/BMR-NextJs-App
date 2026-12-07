@@ -94,7 +94,7 @@ export default function LoginComponent() {
 
     const handleSubmitFormApi: SubmitHandler<loginSchemaType> | null = async (data) => {
         try {
-            setLoadingApi(true);
+            setLoadingApi(false);
             console.log("LA EMAIL INSERITA È: ", data.user_name);
             const NEXT_PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000/api"
 
@@ -104,33 +104,52 @@ export default function LoginComponent() {
             });
             console.log("La response data dalla mutation è: ", res)
 
-            if (res.status > 201 || !res.data) {
-                router.replace("/", {
-                    scroll: false
+            if (res.status === 500) {
+                setLoadingApi(false);
+                setIsAlert(false);
+                setIsRegister(false);
+                router.replace("/login", {
+                    scroll: false,
                 });
             }
 
-            const resTk = await resTokenCookies.mutateAsync({
-                url: `${NEXT_PUBLIC_API_URL}/cookies`,
-                body: res.data,
-            });
-            console.log("La response data dalla mutation token è: ", resTk);
+            if (res.status === 404) {
+                setLoadingApi(false);
+                setIsAlert(false);
+                setIsRegister(true);
+                return;
+            }
+            
+            if (res.status === 201) {
+                setIsRegister(false);
+                const resTk = await resTokenCookies.mutateAsync({
+                    url: `${NEXT_PUBLIC_API_URL}/cookies`,
+                    body: res.data,
+                });
+                console.log("La response data dalla mutation token è: ", resTk);
 
-            if (resTk.status > 201) {
-                console.log("Nessun token aggiunto ai cookies!");
-                return null;
+                if (resTk.status === 401) {
+                    console.log("Token scaduto!");
+                    setLoadingApi(false);
+                    setIsRegister(false);
+                    setIsAlert(true);
+                    return;
+                }
+
+                console.log("Token aggiunto correttamente");
+
+                console.log("L'API Python è andata a buon fine");
+                router.push(`${data.name}/dashboard`, {
+                    scroll: true
+                });
+                setIsRegister(false);
             }
 
-            console.log("Token aggiunto correttamente");
-
-            console.log("L'API Python è andata a buon fine");
-            router.push(`${data.name}/dashboard`, {
-                scroll: true
-            });
         } catch (error: Error | unknown) {
             const mxg = error instanceof Error ? error.message : error;
             console.log("Errore nella chiamata API LOGIN ", mxg);
             setLoadingApi(false);
+            router.refresh()
         }
     }
 
@@ -193,17 +212,10 @@ export default function LoginComponent() {
         setLoadingApi(true);
         try {
             setLoadingApi(true);
-            const result = await rigeneraToken.mutateAsync({
-                url: "cookies",
-                method: "PUT",
-                body: user_name,
-            });
+            // rigeneriamo il token offuscato con una API python
 
-            if (result.status !== 200) {
-                setLoadingApi(false);
-                router.refresh();
-            };
-            router.push(`${name}/dashboard`);
+            console.log("Al momento devo ancora implementarla quindi CLICK!")            
+            // router.push(`${name}/dashboard`);
         } catch (error) {
             console.log("Errore nella PUT: ", error);
             setLoadingApi(false);
