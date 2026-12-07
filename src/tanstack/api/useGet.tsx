@@ -27,7 +27,7 @@ export function useGet<T>({
     gcTime = 1000 * 60 * 10, // 10 minuti
 }: QueryConfigNoZod) {
 
-    return useQuery<ApiResponse<T>>({
+    return useQuery<ApiResponse<T | null>>({
         queryKey: key,
         queryFn: async () => {
             const res = await instance.get<ApiResponse<T>>(url, {

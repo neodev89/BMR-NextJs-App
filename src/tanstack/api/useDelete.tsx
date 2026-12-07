@@ -8,7 +8,7 @@ import { Method } from "axios";
 
 interface mutationProps<T> {
     url: string;
-    body: T;
+    body?: T | null;
     invalidateKeys?: string[];
     pathSuccess?: string;
     pathErrorCredential?: string;
@@ -18,10 +18,6 @@ interface mutationProps<T> {
     isRegister?: boolean;
 }
 
-interface ResponseApiClient<K> {
-    status: number;
-    res: ApiResponse<{ data: K }>
-}
 
 export function useCustomDeleteMutation<T, K>({ mutationKey, ...other }: hookProps) {
     const queryClient = useQueryClient();
@@ -33,11 +29,7 @@ export function useCustomDeleteMutation<T, K>({ mutationKey, ...other }: hookPro
                 data: body
             },
         );
-        const result: ResponseApiClient<K> = {
-            status: res.status,
-            res: res.data.response
-        };
-        return result;
+        return res.data
     };
 
     return useMutation({

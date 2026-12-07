@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 import jwt from "jsonwebtoken";
 import { ApiResponse } from "@/src/@types/ApiResponse";
 import { db } from "@/src/db";
-import { registeredApp } from "@/src/db/schema/registered";
+import { RegisteredApp } from "@/src/db/schema/registered";
 import { userBmr } from "@/src/db/schema/userBmr";
 import { bmrSchema, userBmrDbType } from "@/src/zod/userBmrSchema";
 import { eq } from "drizzle-orm";
@@ -56,8 +56,8 @@ export async function POST(req: Request) {
 
         const user = await db
             .select()
-            .from(registeredApp)
-            .where(eq(registeredApp.token, userToken))
+            .from(RegisteredApp)
+            .where(eq(RegisteredApp.token, userToken))
             .limit(1);
 
         if (user.length === 0) {
@@ -157,8 +157,8 @@ export async function PUT(req: Request) {
 
         const user = await db
             .select()
-            .from(registeredApp)
-            .where(eq(registeredApp.id, userToken))
+            .from(RegisteredApp)
+            .where(eq(RegisteredApp.id, userToken))
             .limit(1);
 
         if (user.length === 0) {
@@ -214,9 +214,10 @@ export async function PUT(req: Request) {
 
 export async function GET() {
     try {
-        const firmToken = process.env.FIRM_TOKEN!;
         const cookieStore = await cookies();
         const token = cookieStore.get("login-cookies")?.value;
+        console.log("Il token è ancora presente e valido? ", token);
+
         if (!token) {
             const response: ApiResponse<undefined> = {
                 success: false,
@@ -230,25 +231,10 @@ export async function GET() {
             );
         }
 
-        let decoded: string | jwt.JwtPayload;
-
-        try {
-            decoded = jwt.verify(token, firmToken) as jwt.JwtPayload;
-        } catch (err: Error | unknown) {
-            const response: ApiResponse<unknown> = {
-                success: false,
-                message: "Token non valido o scaduto",
-                data: err instanceof Error ? err.message : err,
-                status: 401,
-            };
-            return Response.json(response, { status: 401 });
-        }
-        const mail = decoded.email;
-
         const user = await db
             .select()
             .from(userBmr)
-            .where(eq(userBmr.user_name, mail));
+            .where(eq(userBmr.token_user, token));
 
         if (user.length === 0) {
             const response: ApiResponse<[]> = {

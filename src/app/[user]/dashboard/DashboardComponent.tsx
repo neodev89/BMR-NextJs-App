@@ -15,9 +15,14 @@ import { useCustomDeleteMutation } from "@/src/tanstack/api/useDelete";
 import { useRouter } from "next/navigation";
 import { bmrSchema, bmrType, userBmrDbType } from "@/src/zod/userBmrSchema";
 import { usePostCM } from "@/src/tanstack/api/usePost";
+import { ApiResponse } from "@/src/@types/ApiResponse";
+import { useGet } from "@/src/tanstack/api/useGet";
 
 
 export default function DashboardComponent() {
+    const NEXT_PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000/api";
+    console.log("Cosa contiene l'URL delle API: ", NEXT_PUBLIC_API_URL);
+
     const defaultState = {
         height: "",
         weight: "",
@@ -31,6 +36,11 @@ export default function DashboardComponent() {
     const [severityAlert, setSeverityAlert] = useState<boolean>(false);
 
 
+    const { data: responseCookie } = useGet<string>({
+        key: ["get-user-cookie"],
+        url: `${NEXT_PUBLIC_API_URL}/cookies`
+    });
+
     const { control, setValue, reset } = useForm<bmrType>({
         defaultValues: defaultState,
         resolver: zodResolver(bmrSchema),
@@ -39,7 +49,7 @@ export default function DashboardComponent() {
     const router = useRouter();
 
     const escape = useCustomDeleteMutation<string, void>({ mutationKey: ["escape-delete-cookies"] });
-    const updateBmr = usePostCM<bmrType, userBmrDbType>({
+    const updateBmr = usePostCM<bmrType, ApiResponse<userBmrDbType>>({
         mutationKey: ["save-user-bmr"]
     });
 
@@ -92,17 +102,29 @@ export default function DashboardComponent() {
                 setBmr("0");
             }
             setBmr((res).toFixed(2));
-            const updateValueUser = await updateBmr.mutateAsync({
-                url: "save-bmr",
-                body: { height, weight, age, activity: selectActivity, gender, bmr: (res).toFixed(2) }
-            });
-            if (updateValueUser.status === 500 || updateValueUser.status == 409 || updateValueUser.status === 404) {
-                setMsgCalcBmr(updateValueUser.res.message);
-                setSeverityAlert(updateValueUser.res.success);
-            };
-            setMsgCalcBmr(updateValueUser.res.message);
-            setOpenSnack(updateValueUser.res.success);
-            setSeverityAlert(updateValueUser.res.success);
+            if (responseCookie !== undefined && responseCookie.data !== null) {
+                const updateValueUser = await updateBmr.mutateAsync({
+                    url: `${NEXT_PUBLIC_API_URL}/save-bmr`,
+                    body: {
+                        height,
+                        weight,
+                        age,
+                        activity: selectActivity,
+                        gender,
+                        bmr: (res).toFixed(2),
+                        token: responseCookie.data
+                    }
+                });
+                if (updateValueUser.status === 500 || updateValueUser.status == 409 || updateValueUser.status === 404) {
+                    setMsgCalcBmr(updateValueUser.message);
+                    setSeverityAlert(updateValueUser.success);
+                };
+                setMsgCalcBmr(updateValueUser.message);
+                setOpenSnack(updateValueUser.success);
+                setSeverityAlert(updateValueUser.success);
+            }
+            return null
+            
         } catch (error: Error | unknown) {
             console.log("Errore nella chiamata API: ", error instanceof Error ? error.message : error);
         }
@@ -125,8 +147,7 @@ export default function DashboardComponent() {
     const handleEsc = async () => {
         try {
             const res = await escape.mutateAsync({
-                url: "cookies",
-                body: "",
+                url: `${NEXT_PUBLIC_API_URL}/cookies`,
             });
             if (res.status === 500) return;
             router.push("/login");

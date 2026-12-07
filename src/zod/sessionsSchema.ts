@@ -1,8 +1,7 @@
-import {uuid, z} from "zod";
-import { loginSchema } from "./controlLogin";
+import {z} from "zod";
 
 export const sessionSchema = z.object({
-    id: uuid().nonoptional(),
+    id: z.string().nonoptional(),
     email: z.string().nonoptional(),
     token_hash: z.string().nonoptional(),
     user_id: z.string().nonoptional(),

@@ -8,13 +8,13 @@ import { Path, SubmitHandler, useForm, useWatch } from "react-hook-form";
 import { loginSchema, loginSchemaType, registeredApiType } from "@/src/zod/controlLogin";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Alert, Button, CircularProgress, Typography } from "@mui/material";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { useTotalCustomMutation } from "@/src/tanstack/api/useTotalMutation";
 import { ResponseApiSessionToken } from "@/src/zod/sessionsSchema";
 import { usePostCM } from "@/src/tanstack/api/usePost";
-import { ResponseApiClient } from "@/src/@types/mutationType";
 import { SessionsSelect } from "@/src/db/schema/sessions";
+import { ApiResponse } from "@/src/@types/ApiResponse";
 
 const LazyGlobalWrapper = dynamic(() => import("@/src/ui/globalWrapper/GlobalWrapper"), {
     ssr: false,
@@ -35,6 +35,10 @@ export default function LoginComponent() {
         name: "user_name",
     });
     const router = useRouter();
+    const pathname = usePathname();
+    const localPath = pathname.trim();
+    console.log("Path locale su cui mi trovo: ", localPath);
+
     const [isRegister, setIsRegister] = useState<boolean>(false);
     const [isAlert, setIsAlert] = useState<boolean>(false);
     const [apiMxg, setApiMxg] = useState<string>("");
@@ -78,44 +82,76 @@ export default function LoginComponent() {
     };
 
     const apiPy = process.env.NEXT_PUBLIC_URL_API_PY || "http://127.0.0.1:8002";
-    const resSessions = usePostCM<loginSchemaType, ResponseApiClient<SessionsSelect>>({
+    // Mutation per chiamare l'API di autenticazione della sessione
+    const resSessions = usePostCM<{ user: loginSchemaType }, ApiResponse<SessionsSelect | null>>({
         mutationKey: ["create-new-session-user"],
-    })
+    });
 
-    const handleSubmitFormApi: SubmitHandler<loginSchemaType> = async (data) => {
+    // Mutation per chiamare l'API di setting del cookie per la navigazione
+    const resTokenCookies = usePostCM<SessionsSelect, ApiResponse<string | null>>({
+        mutationKey: ["setting-cookie-session-user"],
+    });
+
+    const handleSubmitFormApi: SubmitHandler<loginSchemaType> | null = async (data) => {
         try {
+            setLoadingApi(true);
             console.log("LA EMAIL INSERITA È: ", data.user_name);
+            const NEXT_PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000/api"
+
             const res = await resSessions.mutateAsync({
                 url: `${apiPy}/api/login-new-token-user`,
-                body: data,
-            })
-            console.log("LA response data dalla mutation è: ", res)
-            const status = res.status;
-            if (status === 404) {
-                setIsRegister(true);
+                body: { user: data },
+            });
+            console.log("La response data dalla mutation è: ", res)
+
+            if (res.status > 201 || !res.data) {
+                router.replace("/", {
+                    scroll: false
+                });
             }
+
+            const resTk = await resTokenCookies.mutateAsync({
+                url: `${NEXT_PUBLIC_API_URL}/cookies`,
+                body: res.data,
+            });
+            console.log("La response data dalla mutation token è: ", resTk);
+
+            if (resTk.status > 201) {
+                console.log("Nessun token aggiunto ai cookies!");
+                return null;
+            }
+
+            console.log("Token aggiunto correttamente");
+
+            console.log("L'API Python è andata a buon fine");
+            router.push(`${data.name}/dashboard`, {
+                scroll: true
+            });
         } catch (error: Error | unknown) {
             const mxg = error instanceof Error ? error.message : error;
             console.log("Errore nella chiamata API LOGIN ", mxg);
+            setLoadingApi(false);
         }
     }
 
     const handleSubmitRegister: SubmitHandler<loginSchemaType> = async (data) => {
         try {
+            setLoadingApi(true);
             const resToken = await resSessions.mutateAsync({
                 url: `${apiPy}/api/login-session-user`,
-                body: data,
+                body: { user: data },
             })
 
             console.log("I DATI DI FASTAPI SONO: ", resToken);
             if (!resToken) {
-                router.push("/");
+                router.replace("/");
                 return;
             };
             console.log("DATI RESTITUITI DA FASTAPI: ", resToken);
             const parsedToken = ResponseApiSessionToken.parse(resToken);
             if (!parsedToken) {
                 console.log("Errore nel parse");
+                router.refresh();
             }
             console.log("Il corpo dell'API del token è corretto a Zod");
             // Il corpo dell'API del token è corretto a Zod
@@ -129,19 +165,22 @@ export default function LoginComponent() {
                     }
                 },
             });
-            console.log("I DATI DELLA API SONO: ", { 
-                message: result.message, 
-                status: result.status 
+            console.log("I DATI DELLA API SONO: ", {
+                message: result.message,
+                status: result.status
             });
             if (result.status === 200) {
-                router.push(`/${data.name}/dashboard`);
+                router.push(`/${data.name}/dashboard`, {
+                    scroll: true,
+                });
                 setIsRegister(false);
             }
-            if (result.status === 401) {
+            if (result.status === 401 || result.status === 403 || result.status === 422) {
+                setLoadingApi(false);
                 setIsAlert(true);
                 setApiMxg(result.message);
             }
-
+            router.refresh();
             setApiMxg(result.message);
             console.log("RESPONSE API: ", result.message)
         } catch (error: Error | unknown) {
@@ -153,14 +192,16 @@ export default function LoginComponent() {
     const handleToken = async () => {
         setLoadingApi(true);
         try {
+            setLoadingApi(true);
             const result = await rigeneraToken.mutateAsync({
                 url: "cookies",
                 method: "PUT",
                 body: user_name,
             });
 
-            if (result.status === 404 || result.status === 500) {
+            if (result.status !== 200) {
                 setLoadingApi(false);
+                router.refresh();
             };
             router.push(`${name}/dashboard`);
         } catch (error) {

@@ -6,7 +6,8 @@ import { eq } from "drizzle-orm";
 import { responseObjApi } from "@/src/middleware/responseObjApi";
 import { userBmr } from "@/src/db/schema/userBmr";
 import { statisticUserApp } from "@/src/db/schema/statisticUser";
-import { ResponseApiSessionUser } from "@/src/zod/sessionsSchema";
+import { ResponseApiSessionUser, sessionSchema } from "@/src/zod/sessionsSchema";
+
 
 export async function GET() {
     try {
@@ -22,12 +23,12 @@ export async function GET() {
             });
         }
 
-            return responseObjApi<string>({
-                success: true,
-                message: "Il cookie è stato verificato",
-                data: userCookie,
-                status: 200,
-            });
+        return responseObjApi<string>({
+            success: true,
+            message: "Il cookie è stato verificato",
+            data: userCookie,
+            status: 200,
+        });
 
 
     } catch (error: Error | unknown) {
@@ -38,6 +39,50 @@ export async function GET() {
             message: JSON.stringify(mxs, null, 2),
             data: null,
             status: 500
+        });
+    }
+}
+
+export async function POST(req: Request) {
+    try {
+        const cookieStore = await cookies();
+        const body = await req.json();
+        const parsed = sessionSchema.parse(body);
+
+        if (!parsed) {
+            return responseObjApi<null>({
+                success: false,
+                message: "Body non coerente con il tipo atteso",
+                data: null,
+                status: 500,
+            });
+        }
+        const token = parsed.token_hash;
+        cookieStore.set(
+            "login-cookies",
+            token,
+            {
+                maxAge: 60 * 30,
+                httpOnly: true,
+                path: "/",
+                sameSite: "lax",
+            }
+        );
+
+        return responseObjApi({
+            success: true,
+            message: "Token impostato correttamente",
+            data: token,
+            status: 200,
+        });
+
+    } catch (error: Error | unknown) {
+        const msg = error instanceof Error ? error.message : String(error);
+        return responseObjApi<null>({
+            success: false,
+            message: `Errore nella chiamata API cookies: ${msg}`,
+            data: null,
+            status: 500,
         });
     }
 }
@@ -63,7 +108,7 @@ export async function PUT(req: Request) {
                 status: 422,
             })
         }
-        
+
         const newToken = parsedBody.data.token_hash;
 
         cookieStore.set(

@@ -21,6 +21,7 @@ export const bmrSchema = z.object({
     activity: z.string().nonempty(),
     gender: z.string(),
     bmr: z.string().nonempty(),
+    token: z.string().nonempty(),
 });
 
 export type bmrType = z.infer<typeof bmrSchema>;

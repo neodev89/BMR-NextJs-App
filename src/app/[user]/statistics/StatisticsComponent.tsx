@@ -3,6 +3,7 @@
 import Link from "next/link";
 import CloseIcon from "@mui/icons-material/CloseOutlined";
 import dynamic from "next/dynamic";
+
 import { useGet, useGetParsedZod } from "@/src/tanstack/api/useGet";
 import { userBmrDbType } from "@/src/zod/userBmrSchema";
 import { usePathname } from "next/navigation";
@@ -10,7 +11,7 @@ import { CircularProgress, IconButton, Typography } from "@mui/material";
 import { useCustomDeleteMutation } from "@/src/tanstack/api/useDelete";
 import { StatisticUserSchema, StatisticUserTypes } from "@/src/zod/StatisticUser";
 import { usePostBlob } from "@/src/tanstack/api/usePostBlob";
-import { tokenApiResponse } from "@/src/@types/ApiResponse";
+import { ApiResponse } from "@/src/@types/ApiResponse";
 import { usePostCM } from "@/src/tanstack/api/usePost";
 import { useState } from "react";
 
@@ -42,22 +43,27 @@ export default function AccountComponent() {
     const goBack = `/${slug}/dashboard`;
     const [loadingGeneratePDF, setLoadingGeneratePDF] = useState<boolean>(true);
 
-    const { data: token, isLoading: loadTk } = useGet<tokenApiResponse>({
+    const NEXT_PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000/api";
+    const apiUrlPy = process.env.URL_API_PY ?? "http://127.0.0.1:8002";
+    console.log("Cosa contiene l'URL delle API: ", NEXT_PUBLIC_API_URL);
+
+    const { data: token, isLoading: loadTk } = useGet<string>({
         key: ["get-cookies"],
-        url: "cookies"
+        url: `${NEXT_PUBLIC_API_URL}/cookies`,
     });
-    console.log(token);
+    console.log(token ?? "Nessun token salvato");
 
     const { data: bmrData, isLoading: loadingBmr } = useGet<userBmrDbType[]>({
         key: ["get-data-bmr-user"],
-        url: "save-bmr",
+        url: `${NEXT_PUBLIC_API_URL}/save-bmr`,
         enabled: true,
         staleTime: 0,
         retry: 1,
         gcTime: 60 * 60 * 20,
     });
+    console.log("Il BMR salvato viene esposto QUI: ", bmrData?.data);
 
-    const sendMail = usePostCM<StatisticUserTypes, null>({
+    const sendMail = usePostCM<StatisticUserTypes, ApiResponse<Record<string, string> | null>>({
         mutationKey: ["send-user-statistic-mail"],
     });
 
@@ -68,7 +74,7 @@ export default function AccountComponent() {
     const handleDeleteRecord = async (order: number) => {
         try {
             const res = await deleteRecord.mutateAsync({
-                url: "save-bmr",
+                url: `${NEXT_PUBLIC_API_URL}/save-bmr`,
                 body: order,
                 invalidateKeys: ["get-data-bmr-user", "get-statistic-for-user"]
             });
@@ -80,8 +86,6 @@ export default function AccountComponent() {
         }
     }
 
-    const apiUrlPy = process.env.URL_API_PY ?? "http://127.0.0.1:8002";
-
     // 1. Estrazione sicura con optional chaining
     const emailUser = bmrData?.data?.[0]?.user_name !== undefined ? bmrData?.data?.[0]?.user_name : "";
 
@@ -89,7 +93,7 @@ export default function AccountComponent() {
         // 2. AGGIUNGI emailUser ALLA KEY: quando emailUser cambia da "" a "mario@email.it", 
         // TanStack Query sa che deve fare la fetch!
         key: ["get-statistic-for-user", emailUser],
-        url: `${apiUrlPy}/api/statistic-for-user`,
+        url: `${apiUrlPy}/api/statistic-for-user-review`,
         body: { email: bmrData?.data?.[0]?.user_name },
 
         // 3. ENABLED Semplificato: la query parte SOLO se emailUser NON è vuota!
@@ -108,15 +112,16 @@ export default function AccountComponent() {
                 url: `${apiUrlPy}/api/send-statistic-pdf`,
                 body: statisticUserParsed.data.data,
             });
+            if (!res) return null;
             if (res.status !== 200) return null;
-            return res.res;
+            return res.data;
         } catch (error: Error | unknown) {
             console.log("Errore alla chiamata API: ", error instanceof Error ? error.message : String(error));
         }
     }
 
     console.log("RAW PYTHON RESPONSE:", statisticUserParsed.data);
-    console.log("La response dell'API Send Mail è: ", sendMail.data?.res.message)
+    console.log("La response dell'API Send Mail è: ", sendMail.data?.message)
     console.log("La mail dell'utente è presente? ", emailUser ?? "No");
     console.log("Chissà se i dati Python sono stati chiamati: ", statisticUserParsed.data?.data); // output positivo
 
@@ -140,7 +145,7 @@ export default function AccountComponent() {
             }
 
             await generatePdf.mutateAsync({
-                url: "stat-pdf",
+                url: `${apiUrlPy}/api/stat-pdf`,
                 body: statisticUserParsed.data.data
             }, {
                 onSuccess: (blob) => {
@@ -172,7 +177,7 @@ export default function AccountComponent() {
                     {
                         statisticUserParsed.data && (
                             <div className="relative flex flex-row justify-evenly px-2 h-auto w-auto">
-                               {loadingGeneratePDF && <button type="button" onClick={handleGeneratePdf} className="links links-hover">Genera PDF</button>}
+                                {loadingGeneratePDF && <button type="button" onClick={handleGeneratePdf} className="links links-hover">Genera PDF</button>}
                                 <button type="button" onClick={handleSendMail} className="links links-hover">Invia email</button>
                             </div>
                         )
@@ -196,56 +201,60 @@ export default function AccountComponent() {
                                             </Typography>
                                         ) : (
                                             <>
-                                                {bmrData?.data !== undefined ?
+                                                {bmrData && bmrData.success ?
                                                     (
-                                                        bmrData?.data.map((el) => {
-                                                            const newDate = formatDate(el.created_at);
+                                                        bmrData.data ? (
+                                                            bmrData.data?.map((el) => {
+                                                                const newDate = formatDate(el.created_at);
 
-                                                            return (
-                                                                <div
-                                                                    key={el.id} // meglio un id univoco che l’indice
-                                                                    className="border-b border-base-300 pb-2 last:border-none"
-                                                                >
-                                                                    <div className="flex flex-row justify-between w-full h-10">
-                                                                        <p>Altezza:</p>
-                                                                        <p>{el.height} cm</p>
+                                                                return (
+                                                                    <div
+                                                                        key={el.id} // meglio un id univoco che l’indice
+                                                                        className="border-b border-base-300 pb-2 last:border-none"
+                                                                    >
+                                                                        <div className="flex flex-row justify-between w-full h-10">
+                                                                            <p>Altezza:</p>
+                                                                            <p>{el.height} cm</p>
+                                                                        </div>
+                                                                        <div className="flex flex-row justify-between w-full h-10">
+                                                                            <p>Peso:</p>
+                                                                            <p>{el.weight} kg</p>
+                                                                        </div>
+                                                                        <div className="flex flex-row justify-between w-full h-10">
+                                                                            <p>Età:</p>
+                                                                            <p>{el.age}</p>
+                                                                        </div>
+                                                                        <div className="flex flex-row justify-between w-full h-10">
+                                                                            <p>Stile di vita:</p>
+                                                                            <p>{el.activity}</p>
+                                                                        </div>
+                                                                        <div className="flex flex-row justify-between w-full h-10">
+                                                                            <p>Sesso:</p>
+                                                                            <p>{el.gender}</p>
+                                                                        </div>
+                                                                        <div className="flex flex-row justify-between w-full h-10">
+                                                                            <p>BMR:</p>
+                                                                            <p>{floatingValue(el.bmr)}</p>
+                                                                        </div>
+                                                                        <div className="flex flex-row justify-between w-full h-10">
+                                                                            <p>In data:</p>
+                                                                            <p>{newDate}</p>
+                                                                        </div>
+                                                                        <div className="flex flex-row justify-between w-full h-10">
+                                                                            <IconButton onClick={() => handleDeleteRecord(el.order)}>
+                                                                                <CloseIcon color="error" fontSize="large" />
+                                                                            </IconButton>
+                                                                        </div>
                                                                     </div>
-                                                                    <div className="flex flex-row justify-between w-full h-10">
-                                                                        <p>Peso:</p>
-                                                                        <p>{el.weight} kg</p>
-                                                                    </div>
-                                                                    <div className="flex flex-row justify-between w-full h-10">
-                                                                        <p>Età:</p>
-                                                                        <p>{el.age}</p>
-                                                                    </div>
-                                                                    <div className="flex flex-row justify-between w-full h-10">
-                                                                        <p>Stile di vita:</p>
-                                                                        <p>{el.activity}</p>
-                                                                    </div>
-                                                                    <div className="flex flex-row justify-between w-full h-10">
-                                                                        <p>Sesso:</p>
-                                                                        <p>{el.gender}</p>
-                                                                    </div>
-                                                                    <div className="flex flex-row justify-between w-full h-10">
-                                                                        <p>BMR:</p>
-                                                                        <p>{floatingValue(el.bmr)}</p>
-                                                                    </div>
-                                                                    <div className="flex flex-row justify-between w-full h-10">
-                                                                        <p>In data:</p>
-                                                                        <p>{newDate}</p>
-                                                                    </div>
-                                                                    <div className="flex flex-row justify-between w-full h-10">
-                                                                        <IconButton onClick={() => handleDeleteRecord(el.order)}>
-                                                                            <CloseIcon color="error" fontSize="large" />
-                                                                        </IconButton>
-                                                                    </div>
-                                                                </div>
-                                                            );
-                                                        })
+                                                                );
+                                                            })
+                                                        ) : (
+                                                            <>
+                                                                <p>Nessun dato salvato</p>
+                                                            </>
+                                                        )
                                                     ) : (
-                                                        <>
-                                                            <p>Nessun dato salvato</p>
-                                                        </>
+                                                        <p>Dati assenti</p>
                                                     )}
                                             </>
                                         )
@@ -272,13 +281,13 @@ export default function AccountComponent() {
                                         ) : (
                                             <>
                                                 {
-                                                    statisticUserParsed.error ? (
-                                                        <p>Errore nel caricamento dati: {statisticUserParsed.error instanceof Error ? statisticUserParsed.error.message : ""}</p>
+                                                    statisticUserParsed.status !== 'success' ? (
+                                                        <p>Errore nel caricamento dati o dati assenti</p>
                                                     ) : (
                                                         <>
                                                             {
                                                                 !statisticUserParsed.data ? (
-                                                                    <p>Dati ancora non caricati: {statisticUserParsed.error}</p>
+                                                                    <p>Dati ancora non caricati</p>
                                                                 ) : (
                                                                     <>
                                                                         {
